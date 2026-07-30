@@ -1,0 +1,10 @@
+node_modules
+dist
+.env
+*.js.map
+*.d.ts.map
+*.d.ts
+src/**/*.js
+scripts/**/*.js
+tests/**/*.js
+drizzle.config.js
