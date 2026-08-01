@@ -1,6 +1,8 @@
 import { eq, and, gte, lte } from 'drizzle-orm';
 import { db } from '../db/client';
 import { orders, orderItems } from '../db/schema/orders';
+import { inventoryReservations } from '../db/schema/inventory';
+import { escalations } from '../db/schema/escalations';
 import { OrderStatus } from '../types/domain';
 import { NotFoundError } from '../lib/errors';
 
@@ -54,4 +56,45 @@ export async function getOrderWithItems(orderId: string) {
   const order = await getOrderById(orderId);
   const items = await db.select().from(orderItems).where(eq(orderItems.orderId, orderId));
   return { ...order, items };
+}
+
+export async function getOperationsSummary() {
+  const allOrders = await db.select().from(orders);
+  const statusCounts: Record<string, number> = {};
+  let totalRevenue = 0;
+
+  for (const order of allOrders) {
+    statusCounts[order.status] = (statusCounts[order.status] || 0) + 1;
+    totalRevenue += parseFloat(order.totalAmount || '0');
+  }
+
+  // Count reservations by status
+  const allReservations = await db.select().from(inventoryReservations);
+  const reservationCounts: Record<string, number> = {};
+  let stuckReservationsCount = 0;
+
+  for (const res of allReservations) {
+    reservationCounts[res.status] = (reservationCounts[res.status] || 0) + 1;
+    // Check if reservation is active on a cancelled/expired order
+    const matchingOrder = allOrders.find((o) => o.id === res.orderId);
+    if (
+      res.status === 'active' &&
+      matchingOrder &&
+      (matchingOrder.status === 'cancelled' || matchingOrder.status === 'expired')
+    ) {
+      stuckReservationsCount++;
+    }
+  }
+
+  const allEscalations = await db.select().from(escalations);
+
+  return {
+    totalOrders: allOrders.length,
+    ordersByStatus: statusCounts,
+    totalRevenueFormatted: `$${totalRevenue.toFixed(2)}`,
+    reservationsByStatus: reservationCounts,
+    stuckReservationsRequiringAction: stuckReservationsCount,
+    escalationTicketsCount: allEscalations.length,
+    systemHealth: 'OPERATIONAL',
+  };
 }

@@ -1,6 +1,6 @@
 # opstrace-mcp — Stuck Order Diagnosis & Resolution MCP Server
 
-`opstrace-mcp` is a Model Context Protocol (MCP) server built with **TypeScript**, **Node.js**, **Express**, **Drizzle ORM**, and **PostgreSQL (Neon)**. It equips AI ops agents (such as Claude Desktop) with single-workflow tools to diagnose stuck e-commerce orders across order, payment, inventory, and fulfillment systems, and execute guarded inventory releases.
+`opstrace-mcp` is a Model Context Protocol (MCP) server built with **TypeScript**, **Node.js**, **Express**, **Drizzle ORM**, and **PostgreSQL (Neon)**. It equips AI ops agents (such as Claude Desktop) with single-workflow tools to diagnose stuck e-commerce orders across order, payment, inventory, and fulfillment systems, query operational metrics, and execute guarded inventory releases safely.
 
 ---
 
@@ -9,18 +9,21 @@
 ```
 MCP Client (Claude Desktop / Remote MCP Client)
         │
-        │ Streamable HTTP / SSE Transport
+        │ Stdio / Streamable HTTP Transport
         ▼
-Express HTTP Server (src/index.ts)
+Express HTTP / Stdio Server (src/index.ts & src/stdio.ts)
         │
         ▼
 MCP SDK Server (src/mcp/server.ts)
         │
-        ├── search_orders
-        ├── get_order_timeline
-        ├── get_payment_status
-        ├── get_inventory_status
-        ├── get_fulfillment_status
+        ├── search_orders (Read, Paginated)
+        ├── get_order_timeline (Read)
+        ├── get_payment_status (Read)
+        ├── get_inventory_status (Read)
+        ├── get_fulfillment_status (Read)
+        ├── list_all_inventory (Read, Paginated)
+        ├── get_operations_summary (Read, Executive Dashboard)
+        ├── list_escalations (Read, Paginated)
         └── release_stale_reservation (Guarded Write Action)
                 │
                 ▼
@@ -36,13 +39,13 @@ MCP SDK Server (src/mcp/server.ts)
 
 ---
 
-## Key Business Rules & Guarded Actions
+## Security & Data Safety Guardrails
 
-When `release_stale_reservation` is invoked with `confirm: true`, the service evaluates order state invariants:
+When `release_stale_reservation` is invoked with `confirm: true`, the service evaluates order state invariants inside an ACID database transaction:
 
 1. **Order status is `cancelled` or `expired`**:
    - Inventory reservation status transitions `active` $\rightarrow$ `released`.
-   - Stock is restored to `available_qty` on `inventory_items`.
+   - Stock is restored to `available_qty` on `inventory_items` using atomic SQL arithmetic (`GREATEST(0, reserved_qty - qty)`).
    - Returns outcome: `released`.
 2. **Order status is `paid` (or payment `captured`)**:
    - **Discrepancy detected**. Auto-releasing paid stock creates oversell risk.
@@ -53,20 +56,24 @@ When `release_stale_reservation` is invoked with `confirm: true`, the service ev
    - Order is still processing and not actionable for auto-release.
    - Action is rejected with an explanation.
    - Returns outcome: `rejected`.
-4. **Idempotency**:
+4. **Idempotency & Anti-Abuse**:
    - Repeated calls on an already-released or escalated reservation return previous state without double side-effects.
+   - Hard limits (`max 50/100`) on all list and search tools prevent payload flooding or memory exhaustion.
 
 ---
 
-## MCP Tools Reference
+## MCP Tools Reference (9 Tools)
 
 | Tool Name | Type | Purpose | Parameters |
 |---|---|---|---|
-| `search_orders` | Read | Search orders by customer_id, order_id, status, or limit | `customerId?`, `orderId?`, `status?`, `limit?` |
+| `search_orders` | Read | Search orders by customer_id, order_id, status, or limit | `customerId?`, `orderId?`, `status?`, `limit?` (max 50) |
 | `get_order_timeline` | Read | Fetch merged chronological audit log of events across all systems | `orderId` |
 | `get_payment_status` | Read | Check payment status and gateway reference | `orderId` |
 | `get_inventory_status` | Read | Query stock levels or active inventory reservations | `sku?`, `orderId?` |
 | `get_fulfillment_status` | Read | Fetch shipping status, carrier, and tracking number | `orderId` |
+| `list_all_inventory` | Read | Query full catalog inventory levels and low-stock alerts | `limit?` (max 100), `offset?` |
+| `get_operations_summary` | Read | Fetch macro dashboard metrics (orders by status, revenue, stuck reservations, health) | *None* |
+| `list_escalations` | Read | Retrieve human-review tickets created when paid orders have stuck reservations | `status?`, `limit?` (max 50), `offset?` |
 | `release_stale_reservation` | **Write (Guarded)** | Process stale reservation release or escalation | `reservationId`, `confirm: true` |
 
 ---
@@ -112,7 +119,7 @@ The server will start at `http://localhost:3000`.
 pnpm test
 ```
 
-Runs the Vitest unit and integration test suite asserting on idempotency rules, schema validation, and MCP tool registrations.
+Runs the Vitest unit and integration test suite asserting on idempotency rules, schema validation bounds, and all 9 MCP tool registrations.
 
 ---
 
@@ -124,10 +131,3 @@ Runs the Vitest unit and integration test suite asserting on idempotency rules, 
 4. Run `pnpm db:push && pnpm seed` during build or via CLI connection.
 
 > **Note on Render Free Tier**: Render web services spin down after 15 minutes of inactivity. Initial requests after spin-down will experience a brief cold-start delay (~30s).
-
----
-
-## Next Steps & Production Considerations
-
-- **Authentication**: Currently no auth on the MCP HTTP endpoint for take-home brief scope; add OAuth2 / Bearer JWT headers for production deployment.
-- **Notification Integration**: Connect human escalations (`escalations` table) to Slack / PagerDuty webhooks.

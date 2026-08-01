@@ -285,7 +285,7 @@ export async function seedDatabase() {
     orderId: orderE.id,
     sku: 'SKU-KEYBOARD-01',
     quantity: 1,
-    status: ReservationStatus.FULFILLED,
+    status: ReservationStatus.RELEASED,
     reason: 'fulfilled_shipment',
     createdAt: new Date(Date.now() - 4 * 86400 * 1000),
   }).returning();

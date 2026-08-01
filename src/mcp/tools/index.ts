@@ -4,6 +4,9 @@ import { getPaymentStatusTool } from './getPaymentStatus';
 import { getInventoryStatusTool } from './getInventoryStatus';
 import { getFulfillmentStatusTool } from './getFulfillmentStatus';
 import { releaseStaleReservationTool } from './releaseStaleReservation';
+import { listAllInventoryTool } from './listAllInventory';
+import { getOperationsSummaryTool } from './getOperationsSummary';
+import { listEscalationsTool } from './listEscalations';
 
 export const allTools = [
   searchOrdersTool,
@@ -12,4 +15,7 @@ export const allTools = [
   getInventoryStatusTool,
   getFulfillmentStatusTool,
   releaseStaleReservationTool,
+  listAllInventoryTool,
+  getOperationsSummaryTool,
+  listEscalationsTool,
 ];

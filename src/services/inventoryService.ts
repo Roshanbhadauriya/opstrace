@@ -9,6 +9,22 @@ import { evaluateReservationIdempotency } from '../lib/idempotency';
 import { logOrderEvent } from '../lib/eventLogger';
 import { createEscalation } from './escalationService';
 
+export async function getAllInventoryItems(options: { limit?: number; offset?: number } = {}) {
+  const limit = Math.min(Math.max(options.limit || 20, 1), 100);
+  const offset = Math.max(options.offset || 0, 0);
+
+  const items = await db
+    .select()
+    .from(inventoryItems)
+    .limit(limit)
+    .offset(offset);
+
+  return items.map((item) => ({
+    ...item,
+    isLowStock: item.availableQty <= 5,
+  }));
+}
+
 export async function getInventoryBySku(sku: string) {
   const [found] = await db.select().from(inventoryItems).where(eq(inventoryItems.sku, sku));
   if (!found) {

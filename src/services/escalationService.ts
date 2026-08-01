@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { db } from '../db/client';
 import { escalations } from '../db/schema/escalations';
 import { EscalationStatus, SourceSystem } from '../types/domain';
@@ -38,4 +39,24 @@ export async function createEscalation(params: CreateEscalationParams, tx?: any)
   );
 
   return esc;
+}
+
+export interface GetEscalationsParams {
+  status?: EscalationStatus;
+  limit?: number;
+  offset?: number;
+}
+
+export async function getEscalations(params: GetEscalationsParams = {}) {
+  const limit = Math.min(Math.max(params.limit || 10, 1), 50);
+  const offset = Math.max(params.offset || 0, 0);
+
+  const query = db
+    .select()
+    .from(escalations)
+    .where(params.status ? eq(escalations.status, params.status) : undefined)
+    .limit(limit)
+    .offset(offset);
+
+  return await query;
 }
