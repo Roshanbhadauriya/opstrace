@@ -1,8 +1,7 @@
 import path from 'path';
 import dotenv from 'dotenv';
 
-// Load .env from the project root (2 levels up from src/stdio.ts)
-dotenv.config({ path: path.resolve(import.meta.dirname, '..', '.env') });
+dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createMcpServer } from './mcp/server';
